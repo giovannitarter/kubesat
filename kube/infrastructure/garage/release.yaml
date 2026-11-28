@@ -1,0 +1,73 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: garage
+  namespace: storage
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: garage
+      version: '2.5.0'
+      sourceRef:
+        kind: HelmRepository
+        name: garage-repo
+        namespace: flux-system
+      interval: 1h
+
+  install:
+    timeout: 10m
+
+  upgrade:
+    timeout: 10m
+
+  values:
+    garage:
+      dbEngine: sqlite
+      replicationFactor: "1"
+      s3:
+        api:
+          region: us-east-1
+          rootDomain: .garage.storage.svc.cluster.local
+        web:
+          rootDomain: .web.garage.storage.svc.cluster.local
+
+    deployment:
+      replicaCount: 1
+
+    persistence:
+      meta:
+        size: 1Gi
+      data:
+        size: 35Gi
+
+    service:
+      admin:
+        enabled: true
+
+    environment:
+      - name: GARAGE_ADMIN_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: photo-archive-s3
+            key: secretKey
+
+    livenessProbe:
+      tcpSocket:
+        port: 3903
+      initialDelaySeconds: 5
+      periodSeconds: 30
+
+    readinessProbe:
+      tcpSocket:
+        port: 3903
+      initialDelaySeconds: 5
+      periodSeconds: 10
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi

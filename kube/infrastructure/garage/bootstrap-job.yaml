@@ -1,0 +1,148 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: garage-photo-archive-bootstrap
+  namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: garage-photo-archive-bootstrap
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: busybox:1.37.0
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              admin_url=http://garage-admin:3903
+              auth_header="Authorization: Bearer $(cat /run/secrets/photo-archive/secretKey)"
+              photo_access_key="$(cat /run/secrets/photo-archive/accessKey)"
+              photo_secret_key="$(cat /run/secrets/photo-archive/secretKey)"
+              test_access_key="$(cat /run/secrets/test/accessKey)"
+              test_secret_key="$(cat /run/secrets/test/secretKey)"
+
+              ensure_bucket() {
+                access_key="$1"
+                secret_key="$2"
+                key_name="$3"
+                bucket_alias="$4"
+
+                if ! wget -q -O /dev/null \
+                  --header="$auth_header" \
+                  "$admin_url/v2/GetKeyInfo?id=$access_key"; then
+                  echo "Importing the $key_name access key"
+                  wget -q -O /dev/null \
+                    --header="$auth_header" \
+                    --header="Content-Type: application/json" \
+                    --post-data="{\"accessKeyId\":\"$access_key\",\"secretAccessKey\":\"$secret_key\",\"name\":\"$key_name\"}" \
+                    "$admin_url/v2/ImportKey"
+                fi
+
+                if ! bucket_json="$(
+                  wget -q -O - \
+                    --header="$auth_header" \
+                    "$admin_url/v2/GetBucketInfo?globalAlias=$bucket_alias"
+                )"; then
+                  echo "Creating the $bucket_alias bucket"
+                  bucket_json="$(
+                    wget -q -O - \
+                      --header="$auth_header" \
+                      --header="Content-Type: application/json" \
+                      --post-data="{\"globalAlias\":\"$bucket_alias\",\"localAlias\":null}" \
+                      "$admin_url/v2/CreateBucket"
+                  )"
+                fi
+
+                bucket_id="$(
+                  printf '%s' "$bucket_json" | \
+                    sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | \
+                    head -n 1
+                )"
+                if [ -z "$bucket_id" ]; then
+                  echo "Could not determine the $bucket_alias bucket ID" >&2
+                  exit 1
+                fi
+
+                echo "Granting the $key_name key access to the $bucket_alias bucket"
+                wget -q -O /dev/null \
+                  --header="$auth_header" \
+                  --header="Content-Type: application/json" \
+                  --post-data="{\"bucketId\":\"$bucket_id\",\"accessKeyId\":\"$access_key\",\"permissions\":{\"read\":true,\"write\":true,\"owner\":true}}" \
+                  "$admin_url/v2/AllowBucketKey"
+              }
+
+              until cluster_status="$(
+                wget -q -O - \
+                  --header="$auth_header" \
+                  "$admin_url/v2/GetClusterStatus"
+              )"; do
+                echo "Waiting for the Garage admin API..."
+                sleep 5
+              done
+              layout_version="$(
+                printf '%s' "$cluster_status" | \
+                  sed -n 's/.*"layoutVersion"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p'
+              )"
+
+              if [ "$layout_version" = "0" ]; then
+                node_id="$(
+                  printf '%s' "$cluster_status" | \
+                    sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | \
+                    head -n 1
+                )"
+                if [ -z "$node_id" ]; then
+                  echo "Could not determine the Garage node ID" >&2
+                  exit 1
+                fi
+
+                echo "Initializing the single-node Garage layout"
+                wget -q -O /dev/null \
+                  --header="$auth_header" \
+                  --header="Content-Type: application/json" \
+                  --post-data="{\"roles\":[{\"id\":\"$node_id\",\"zone\":\"dc1\",\"tags\":[],\"capacity\":37580963840}]}" \
+                  "$admin_url/v2/UpdateClusterLayout"
+                wget -q -O /dev/null \
+                  --header="$auth_header" \
+                  --header="Content-Type: application/json" \
+                  --post-data='{"version":1}' \
+                  "$admin_url/v2/ApplyClusterLayout"
+              elif [ -z "$layout_version" ]; then
+                echo "Could not determine the Garage layout version from response:" >&2
+                printf '%s\n' "$cluster_status" >&2
+                exit 1
+              fi
+
+              ensure_bucket \
+                "$photo_access_key" \
+                "$photo_secret_key" \
+                "Photo Archive" \
+                "photo-archive"
+              ensure_bucket \
+                "$test_access_key" \
+                "$test_secret_key" \
+                "External Test" \
+                "test"
+
+              echo "Garage photo archive and test buckets are ready"
+          volumeMounts:
+            - name: photo-archive-credentials
+              mountPath: /run/secrets/photo-archive
+              readOnly: true
+            - name: test-credentials
+              mountPath: /run/secrets/test
+              readOnly: true
+      volumes:
+        - name: photo-archive-credentials
+          secret:
+            secretName: photo-archive-s3
+            defaultMode: 0400
+        - name: test-credentials
+          secret:
+            secretName: garage-test-s3
+            defaultMode: 0400

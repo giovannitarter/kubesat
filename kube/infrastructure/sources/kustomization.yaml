@@ -6,8 +6,8 @@ resources:
   - ./cert-manager.yaml
   - ./grafana-community.yaml
   - ./grafana.yaml
+  - ./garage.yaml
   - ./keel.yaml
   - ./opentelemetry.yaml
-  - ./seaweedfs-operator.yaml
   - ./victoria-metrics.yaml
   - ./zot.yaml
