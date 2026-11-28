@@ -1,0 +1,273 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: photo-restore
+  namespace: photo-restore
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+
+  template:
+    metadata:
+      labels:
+        app: photo-restore
+
+    spec:
+      restartPolicy: Never
+
+      containers:
+        - name: photo-restore
+          image: ghcr.io/borgmatic-collective/borgmatic:latest
+          securityContext:
+            privileged: true
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cleanup() {
+                if awk '$5 == "/backup" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; then
+                  borgmatic umount --mount-point=/backup
+                fi
+              }
+              trap 'exit 1' TERM INT
+              trap 'status=$?; cleanup || true; if [ "$status" -ne 0 ]; then touch /run/photo-restore/borg-failed; fi; exit "$status"' EXIT
+
+              until [ -f /run/photo-restore/start ] || [ -f /run/photo-restore/skip ] || [ -f /run/photo-restore/s3-failed ]; do
+                sleep 2
+              done
+
+              if [ -f /run/photo-restore/s3-failed ]; then
+                echo "S3 FUSE mount failed before the restore started" >&2
+                exit 1
+              fi
+
+              if [ -f /run/photo-restore/skip ]; then
+                echo "Restore completion marker already exists; nothing to do"
+                exit 0
+              fi
+
+              until { [ -f /run/photo-restore/s3-mounted ] && \
+                awk '$5 == "/storage" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; } || \
+                [ -f /run/photo-restore/s3-failed ]; do
+                echo "Waiting for the S3 bucket mount..."
+                sleep 5
+              done
+
+              if [ -f /run/photo-restore/s3-failed ]; then
+                echo "S3 bucket mount failed" >&2
+                exit 1
+              fi
+
+              archive="$(
+                borgmatic repo-list \
+                  --repository='ssh://borg@pupillo.org:22016/home/borg/backups' \
+                  --match-archives='sentieri.sat.tn.it*' \
+                  --sort-by=timestamp \
+                  --last=1 \
+                  --short | grep -v 'Listing'
+              )"
+
+              if [ -z "$archive" ]; then
+                echo "No archive found" >&2
+                exit 1
+              fi
+              printf '%s\n' "$archive" > /run/photo-restore/archive
+
+              echo "Mounting photo archive from: $archive"
+              borgmatic mount \
+                --repository='ssh://borg@pupillo.org:22016/home/borg/backups' \
+                --archive="$archive" \
+                --path='mnt/source/archivio-foto' \
+                --mount-point=/backup
+
+              echo "Copying the Borg archive to the mounted S3 bucket"
+
+              sleep 86400
+
+              # rsync -r --delete --info=progress2 \
+              #  /backup/mnt/source/archivio-foto/ \
+              #  /storage/
+
+              touch /run/photo-restore/sync-complete
+
+              echo "Copy completed; unmounting the Borg archive"
+              cleanup
+
+              if awk '$5 == "/backup" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; then
+                echo "Borg archive is still mounted" >&2
+                exit 1
+              fi
+
+              touch /run/photo-restore/unmounted
+              echo "Borg archive unmounted"
+
+          volumeMounts:
+            - name: backup-mount
+              mountPath: /backup
+
+            - name: storage
+              mountPath: /storage
+              mountPropagation: HostToContainer
+
+            - name: restore-state
+              mountPath: /run/photo-restore
+
+            - name: fuse
+              mountPath: /dev/fuse
+
+            - name: borgmatic-ssh
+              mountPath: /root/.ssh
+              readOnly: true
+
+            - name: borgmatic-config
+              mountPath: /etc/borgmatic.d/config.yaml
+              subPath: config.yaml
+              readOnly: true
+
+            - name: borg-passphrase
+              mountPath: /run/secrets/borgmatic
+              readOnly: true
+
+        - name: s3fs
+          image: efrecon/s3fs:1.94
+          securityContext:
+            privileged: true
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cleanup() {
+                rm -f /run/photo-restore/s3-mounted /run/photo-restore/s3fs-passwd
+                if awk '$5 == "/storage" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; then
+                  umount /storage
+                fi
+              }
+              trap 'exit 1' TERM INT
+              trap 'status=$?; cleanup || true; if [ "$status" -ne 0 ]; then touch /run/photo-restore/s3-failed; fi; exit "$status"' EXIT
+
+              marker=.photo-restore-complete
+              printf '%s:%s\n' \
+                "$(cat /run/secrets/s3/accessKey)" \
+                "$(cat /run/secrets/s3/secretKey)" > /run/photo-restore/s3fs-passwd
+              chmod 0600 /run/photo-restore/s3fs-passwd
+
+              echo "Mounting the Garage photo-archive bucket at /storage with s3fs"
+              s3fs photo-archive /storage \
+                -f \
+                -o passwd_file=/run/photo-restore/s3fs-passwd \
+                -o url=http://garage.storage.svc.cluster.local:3900 \
+                -o use_path_request_style \
+                -o allow_other &
+              s3fs_pid=$!
+
+              until awk '$5 == "/storage" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; do
+                if ! kill -0 "$s3fs_pid" 2>/dev/null; then
+                  wait "$s3fs_pid"
+                  exit 1
+                fi
+                sleep 2
+              done
+
+              touch /run/photo-restore/s3-mounted
+
+              if [ -f "/storage/$marker" ]; then
+                echo "Restore completion marker already exists; skipping"
+                touch /run/photo-restore/skip
+                cleanup
+                wait "$s3fs_pid" || true
+                exit 0
+              fi
+
+              touch /run/photo-restore/start
+
+              until [ -f /run/photo-restore/sync-complete ] || [ -f /run/photo-restore/borg-failed ]; do
+                sleep 5
+              done
+
+              if [ -f /run/photo-restore/borg-failed ]; then
+                echo "Borg restore failed" >&2
+                exit 1
+              fi
+
+              echo "Copy completed; waiting for Borg to unmount"
+              until [ -f /run/photo-restore/unmounted ] || [ -f /run/photo-restore/borg-failed ]; do
+                sleep 2
+              done
+
+              if [ -f /run/photo-restore/borg-failed ]; then
+                echo "Borg archive unmount failed" >&2
+                exit 1
+              fi
+
+              echo "Borg archive unmounted; writing completion marker"
+              printf 'archive=%s\ncompleted_at=%s\n' \
+                "$(cat /run/photo-restore/archive)" \
+                "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "/storage/$marker"
+              sync
+
+              cleanup
+              wait "$s3fs_pid" || true
+              echo "Photo restore completed"
+
+          volumeMounts:
+            - name: storage
+              mountPath: /storage
+              mountPropagation: Bidirectional
+
+            - name: fuse
+              mountPath: /dev/fuse
+
+            - name: restore-state
+              mountPath: /run/photo-restore
+
+            - name: s3-credentials
+              mountPath: /run/secrets/s3
+              readOnly: true
+
+      volumes:
+        - name: backup-mount
+          emptyDir: {}
+
+        - name: storage
+          emptyDir: {}
+
+        - name: restore-state
+          emptyDir: {}
+
+        - name: fuse
+          hostPath:
+            path: /dev/fuse
+            type: CharDevice
+
+        - name: borgmatic-config
+          configMap:
+            name: photo-restore-borgmatic-config
+
+        - name: s3-credentials
+          secret:
+            secretName: photo-archive-s3
+            defaultMode: 0400
+
+        - name: borg-passphrase
+          secret:
+            secretName: borg-passphrase
+            defaultMode: 0400
+            items:
+              - key: passphrase
+                path: passphrase
+                mode: 0400
+
+        - name: borgmatic-ssh
+          secret:
+            secretName: borgmatic-ssh
+            defaultMode: 0400
+            items:
+              - key: id_ed25519
+                path: id_ed25519
+                mode: 0400
+              - key: id_ed25519.pub
+                path: id_ed25519.pub
+                mode: 0444
+              - key: known_hosts
+                path: known_hosts
+                mode: 0444

@@ -8,3 +8,5 @@ resources:
   - ./aggiorna-sentieri/kflux.yaml
   - ./borgmatic/kflux.yaml
   - ./cartografia/kflux.yaml
+  - ./sentieri-foto/kflux.yaml
+  - ./photo-restore/kflux.yaml

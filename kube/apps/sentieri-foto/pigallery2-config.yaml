@@ -1,0 +1,24 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pigallery2-config
+  namespace: sentieri-foto
+data:
+  config.json: |
+    {
+      "Server": {
+        "applicationTitle": "Sentieri Foto",
+        "publicUrl": "https://foto.ksat.pupillo.org",
+        "trustProxy": "uniquelocal",
+        "host": "0.0.0.0",
+        "port": 80
+      },
+      "Database": {
+        "dbFolder": "/app/data/db"
+      },
+      "Media": {
+        "folder": "/app/data/images",
+        "tempFolder": "/app/data/tmp"
+      }
+    }

@@ -1,0 +1,245 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pigallery2-data
+  namespace: sentieri-foto
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "local-path"
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pigallery2
+  namespace: sentieri-foto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: pigallery2
+
+  template:
+    metadata:
+      labels:
+        app: pigallery2
+
+    spec:
+      initContainers:
+        - name: prepare-data
+          image: busybox:1.37.0
+          command: ["/bin/sh", "-ec"]
+          args:
+            - mkdir -p /app/data/config /app/data/db /app/data/tmp
+
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+
+        - name: photo-archive-mount
+          image: efrecon/s3fs:1.94
+          restartPolicy: Always
+
+          securityContext:
+            privileged: true
+
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cleanup() {
+                rm -f /run/s3fs/ready /run/s3fs/passwd
+                if awk '$5 == "/photo-archive" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; then
+                  umount /photo-archive
+                fi
+              }
+              trap 'exit 1' TERM INT
+              trap 'status=$?; cleanup || true; exit "$status"' EXIT
+
+              printf '%s:%s\n' \
+                "$(cat /run/secrets/s3/accessKey)" \
+                "$(cat /run/secrets/s3/secretKey)" > /run/s3fs/passwd
+              chmod 0600 /run/s3fs/passwd
+
+              echo "Mounting the Garage photo-archive bucket"
+              s3fs photo-archive /photo-archive \
+                -f \
+                -o passwd_file=/run/s3fs/passwd \
+                -o url=http://garage.storage.svc.cluster.local:3900 \
+                -o use_path_request_style \
+                -o allow_other \
+                -o ro &
+              s3fs_pid=$!
+
+              until awk '$5 == "/photo-archive" && $0 ~ /fuse/ { found=1 } END { exit !found }' /proc/self/mountinfo; do
+                if ! kill -0 "$s3fs_pid" 2>/dev/null; then
+                  wait "$s3fs_pid"
+                  exit 1
+                fi
+                sleep 2
+              done
+
+              touch /run/s3fs/ready
+              wait "$s3fs_pid"
+
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test -f /run/s3fs/ready
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 30
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+
+          volumeMounts:
+            - name: photo-archive
+              mountPath: /photo-archive
+              mountPropagation: Bidirectional
+
+            - name: fuse
+              mountPath: /dev/fuse
+
+            - name: mount-state
+              mountPath: /run/s3fs
+
+            - name: s3-credentials
+              mountPath: /run/secrets/s3
+              readOnly: true
+
+      containers:
+        - name: pigallery2
+          image: bpatrik/pigallery2:3.8.0
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 80
+
+          env:
+            - name: NODE_ENV
+              value: production
+
+          startupProbe:
+            httpGet:
+              path: /heartbeat
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+
+          readinessProbe:
+            httpGet:
+              path: /heartbeat
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+          livenessProbe:
+            httpGet:
+              path: /heartbeat
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+
+            - name: config
+              mountPath: /app/data/config/config.json
+              subPath: config.json
+              readOnly: true
+
+            - name: photo-archive
+              mountPath: /app/data/images
+              mountPropagation: HostToContainer
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pigallery2-data
+
+        - name: config
+          configMap:
+            name: pigallery2-config
+            defaultMode: 0444
+
+        - name: photo-archive
+          emptyDir: {}
+
+        - name: mount-state
+          emptyDir: {}
+
+        - name: fuse
+          hostPath:
+            path: /dev/fuse
+            type: CharDevice
+
+        - name: s3-credentials
+          secret:
+            secretName: photo-archive-s3
+            defaultMode: 0400
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pigallery2
+  namespace: sentieri-foto
+spec:
+  selector:
+    app: pigallery2
+
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: foto.ksat.pupillo.org
+  namespace: sentieri-foto
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      namespace: kube-system
+      sectionName: websecure
+
+  hostnames:
+    - foto.ksat.pupillo.org
+
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+      backendRefs:
+        - name: pigallery2
+          port: 80

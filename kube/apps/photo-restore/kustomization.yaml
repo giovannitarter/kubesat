@@ -1,0 +1,13 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: photo-restore
+
+resources:
+  - ./namespace.yaml
+  - ../shared-secrets/borgmatic-ssh.secret.yaml
+  - ../shared-secrets/borg-passphrase.secret.yaml
+  - ../sentieri-foto/photo-archive.secret.yaml
+  - ./borgmatic-config.yaml
+  - ./job.yaml

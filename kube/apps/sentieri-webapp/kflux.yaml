@@ -23,5 +23,5 @@ spec:
     - name: sentieri-db
       namespace: flux-system
 
-    - name: monitoring
-      namespace: flux-system
+    # - name: monitoring
+    #  namespace: flux-system

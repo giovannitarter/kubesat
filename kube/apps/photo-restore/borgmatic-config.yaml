@@ -1,0 +1,20 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: photo-restore-borgmatic-config
+  namespace: photo-restore
+data:
+  config.yaml: |
+    repositories:
+      - path: ssh://borg@pupillo.org:22016/home/borg/backups
+        label: nas1
+
+    encryption_passphrase: "{credential file /run/secrets/borgmatic/passphrase}"
+
+    ssh_command: >-
+      ssh
+      -i /root/.ssh/id_ed25519
+      -o IdentitiesOnly=yes
+      -o UserKnownHostsFile=/root/.ssh/known_hosts
+      -o StrictHostKeyChecking=yes
