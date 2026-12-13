@@ -1,0 +1,79 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Sensor
+metadata:
+  name: github-build
+  namespace: argo-system
+spec:
+  eventBusName: default
+
+  template:
+    serviceAccountName: github-sensor
+    container:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+  dependencies:
+    - name: sentieri-main-push
+      eventSourceName: github
+      eventName: sentieri-push
+      filters:
+        data:
+          - path: headers.X-Github-Event
+            type: string
+            value:
+              - push
+          - path: body.repository.full_name
+            type: string
+            value:
+              - giovannitarter/sat_sentieri
+          - path: body.ref
+            type: string
+            value:
+              - refs/heads/main
+          - path: body.deleted
+            type: bool
+            value:
+              - "false"
+
+  triggers:
+    - template:
+        name: build-sentieri-images
+        k8s:
+          operation: create
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: sentieri-build-
+                namespace: builder
+                labels:
+                  app.kubernetes.io/created-by: argo-events
+                  github.com/repository: giovannitarter-sat-sentieri
+                  github-sha: pending
+              spec:
+                workflowTemplateRef:
+                  name: build-sentieri-images
+                ttlStrategy:
+                  secondsAfterCompletion: 86400
+                arguments:
+                  parameters:
+                    - name: revision
+                      value: pending
+          parameters:
+            - src:
+                dependencyName: sentieri-main-push
+                dataKey: body.after
+              dest: spec.arguments.parameters.0.value
+            - src:
+                dependencyName: sentieri-main-push
+                dataKey: body.after
+              dest: metadata.labels.github-sha
+      retryStrategy:
+        steps: 3

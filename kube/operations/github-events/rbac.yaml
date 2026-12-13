@@ -1,0 +1,68 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-eventsource
+  namespace: argo-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-sensor
+  namespace: argo-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-eventsource-secret-reader
+  namespace: argo-system
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    resourceNames:
+      - github-webhook
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-eventsource-secret-reader
+  namespace: argo-system
+subjects:
+  - kind: ServiceAccount
+    name: github-eventsource
+    namespace: argo-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-eventsource-secret-reader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-sensor-workflow-trigger
+  namespace: builder
+rules:
+  - apiGroups:
+      - argoproj.io
+    resources:
+      - workflows
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-sensor-workflow-trigger
+  namespace: builder
+subjects:
+  - kind: ServiceAccount
+    name: github-sensor
+    namespace: argo-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-sensor-workflow-trigger

@@ -1,0 +1,46 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: github
+  namespace: argo-system
+spec:
+  eventBusName: default
+
+  template:
+    serviceAccountName: github-eventsource
+    container:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+  service:
+    ports:
+      - name: webhook
+        port: 12000
+        targetPort: 12000
+
+  github:
+    sentieri-push:
+      repositories:
+        - owner: giovannitarter
+          names:
+            - sat_sentieri
+      webhook:
+        endpoint: /webhook
+        port: "12000"
+        method: POST
+        url: https://hooklet.ksat.pupillo.org
+        maxPayloadSize: 1048576
+      events:
+        - push
+      webhookSecret:
+        name: github-webhook
+        key: GITHUB_WEBHOOK_SECRET
+      active: true
+      contentType: json
+      insecure: false

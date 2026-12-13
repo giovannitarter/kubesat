@@ -24,6 +24,18 @@ spec:
 
 ---
 apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: storage
+  namespace: metallb-system
+spec:
+  addresses:
+    - 192.168.2.85/32
+
+  autoAssign: false
+
+---
+apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
   name: zot
@@ -32,3 +44,4 @@ spec:
   ipAddressPools:
     - traefik
     - zot
+    - storage

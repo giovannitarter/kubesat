@@ -20,6 +20,8 @@ spec:
     name: flux-system
 
   dependsOn:
+    - name: argo-system
+      namespace: flux-system
     - name: zot
       namespace: flux-system
 

@@ -2,11 +2,11 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: hooklet
+  name: github-events
   namespace: flux-system
 spec:
   interval: 5m
-  path: "./kube/operations/hooklet/"
+  path: "./kube/operations/github-events/"
   prune: true
   wait: true
 
@@ -17,10 +17,10 @@ spec:
   dependsOn:
     - name: builder
       namespace: flux-system
+    - name: argo-system
+      namespace: flux-system
     - name: gateway
       namespace: flux-system
-    #- name: monitoring
-    #  namespace: flux-system
 
   decryption:
     provider: sops

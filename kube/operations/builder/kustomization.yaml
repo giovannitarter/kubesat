@@ -5,5 +5,5 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./github-ssh-sentieri.secret.yaml
-  - ./build-aggiorna-sentieri.yaml
-  - ./build-sentieri-webapp.yaml
+  - ./rbac.yaml
+  - ./workflow-template.yaml

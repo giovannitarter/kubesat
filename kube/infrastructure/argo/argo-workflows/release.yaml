@@ -1,0 +1,37 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: argo-workflows
+  namespace: argo-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: argo-workflows
+      version: 2.0.18
+      sourceRef:
+        kind: HelmRepository
+        name: argo
+        namespace: flux-system
+      interval: 1h
+
+  install:
+    timeout: 10m
+
+  upgrade:
+    timeout: 10m
+
+  values:
+    controller:
+      workflowNamespaces:
+        - builder
+
+    workflow:
+      serviceAccount:
+        create: false
+      rbac:
+        create: false
+
+    server:
+      enabled: false

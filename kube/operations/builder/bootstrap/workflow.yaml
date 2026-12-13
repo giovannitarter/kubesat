@@ -1,0 +1,15 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  name: sentieri-images-bootstrap
+  namespace: builder
+  labels:
+    app.kubernetes.io/created-by: flux-bootstrap
+spec:
+  workflowTemplateRef:
+    name: build-sentieri-images
+  arguments:
+    parameters:
+      - name: revision
+        value: refs/heads/main
