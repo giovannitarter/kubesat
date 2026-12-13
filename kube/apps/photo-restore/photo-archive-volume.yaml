@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: photo-archive
+  namespace: photo-restore
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: photo-archive-photo-restore
+  resources:
+    requests:
+      storage: 40Gi

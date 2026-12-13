@@ -10,6 +10,8 @@ spec:
   interval: 5m
   path: "./kube/apps/photo-restore/"
   prune: true
+  wait: true
+  timeout: 2h
 
   sourceRef:
     kind: GitRepository
@@ -21,5 +23,8 @@ spec:
       name: sops-age
 
   dependsOn:
-    - name: garage-storage
+    - name: shared-storage
+      namespace: flux-system
+
+    - name: builder-bootstrap
       namespace: flux-system

@@ -20,8 +20,14 @@ spec:
       name: sops-age
 
   dependsOn:
+    - name: shared-storage
+      namespace: flux-system
+
     - name: sentieri-db
       namespace: flux-system
 
-    # - name: monitoring
-    #  namespace: flux-system
+    - name: builder-bootstrap
+      namespace: flux-system
+
+#    - name: monitoring
+#      namespace: flux-system

@@ -6,5 +6,6 @@ resources:
   - ./infrastructure/kflux.yaml
   - ./apps/kflux.yaml
   - ./operations/builder/kflux.yaml
-  - ./operations/hooklet/kflux.yaml
-  - ./monitoring/kflux.yaml
+  - ./operations/builder/bootstrap-kflux.yaml
+  - ./operations/github-events/kflux.yaml
+  #- ./monitoring/kflux.yaml

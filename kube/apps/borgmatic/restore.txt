@@ -1,0 +1,1 @@
+borgmatic restore --repository ssh://borg@pupillo.org:22016/home/borg/backups --archive sentieri.sat.tn.it-2026-09-07T01:00:16 --database sentieri

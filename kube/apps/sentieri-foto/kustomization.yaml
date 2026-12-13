@@ -6,6 +6,6 @@ namespace: sentieri-foto
 
 resources:
   - ./namespace.yaml
-  - ./photo-archive.secret.yaml
+  - ./photo-archive-volume.yaml
   - ./pigallery2-config.yaml
   - ./pigallery2.yaml

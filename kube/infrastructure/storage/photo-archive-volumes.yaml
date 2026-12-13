@@ -1,0 +1,87 @@
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: photo-archive-sentieri-foto
+spec:
+  capacity:
+    storage: 40Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+  claimRef:
+    name: photo-archive
+    namespace: sentieri-foto
+  nfs:
+    server: 192.168.2.85
+    path: /photo-archive
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: photo-archive-photo-restore
+spec:
+  capacity:
+    storage: 40Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+  claimRef:
+    name: photo-archive
+    namespace: photo-restore
+  nfs:
+    server: 192.168.2.85
+    path: /photo-archive
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: photo-archive-sentieri-webapp
+spec:
+  capacity:
+    storage: 40Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+  claimRef:
+    name: photo-archive
+    namespace: sentieri-webapp
+  nfs:
+    server: 192.168.2.85
+    path: /photo-archive
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: photo-archive-aggiorna-sentieri
+spec:
+  capacity:
+    storage: 40Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+  claimRef:
+    name: photo-archive
+    namespace: aggiorna-sentieri
+  nfs:
+    server: 192.168.2.85
+    path: /photo-archive

@@ -20,6 +20,8 @@ spec:
       name: sops-age
 
   dependsOn:
+    - name: shared-storage
+      namespace: flux-system
     - name: sentieri-db
       namespace: flux-system
     - name: sentieri-webapp

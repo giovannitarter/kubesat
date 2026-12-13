@@ -108,7 +108,7 @@ spec:
 
         - name: archivio-foto
           persistentVolumeClaim:
-            claimName: archivio-foto
+            claimName: photo-archive
             readOnly: true
 
         - name: download
