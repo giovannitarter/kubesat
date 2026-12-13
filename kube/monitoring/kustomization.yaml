@@ -4,8 +4,9 @@ kind: Kustomization
 
 resources:
   - ./namespace.yaml
-  - ./helmrelease-victoria-metrics.yaml
   - ./helmrelease-grafana-operator.yaml
+  - ./helmrelease-prometheus.yaml
+  - ./metrics-service.yaml
   - ./helmrelease-loki.yaml
   - ./helmrelease-otel.yaml
   - ./helmrelease-tempo.yaml

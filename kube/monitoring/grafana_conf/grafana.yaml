@@ -9,7 +9,7 @@ metadata:
     dashboards: grafana
 spec:
   external:
-    url: http://vm-grafana.monitoring.svc.cluster.local
+    url: http://metrics-grafana.monitoring.svc.cluster.local
     adminPassword:
       name: grafana-admin-credentials
       key: GF_SECURITY_ADMIN_PASSWORD
@@ -71,4 +71,4 @@ spec:
         filterByTraceID: true
         filterBySpanID: false
       serviceMap:
-        datasourceUid: VictoriaMetrics
+        datasourceUid: metrics

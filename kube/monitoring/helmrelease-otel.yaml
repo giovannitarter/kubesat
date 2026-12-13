@@ -84,9 +84,6 @@ spec:
         otlphttp/tempo:
           endpoint: http://tempo.monitoring.svc.cluster.local:4318
 
-        #prometheusremotewrite:
-        #  endpoint: http://vmsingle-victoria-metrics-victoria-metrics-k8s-stack.monitoring.svc.cluster.local:8428/api/v1/write
-
       service:
         pipelines:
 

@@ -1,0 +1,110 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: metrics
+  namespace: monitoring
+spec:
+  interval: 5m
+
+  dependsOn:
+    - name: grafana-operator
+      namespace: monitoring
+
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: '94.*'
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+      interval: 5m
+
+  install:
+    timeout: 10m
+    crds: CreateReplace
+
+  upgrade:
+    timeout: 10m
+    crds: CreateReplace
+
+  values:
+    fullnameOverride: metrics-stack
+
+    prometheusOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+
+    prometheus:
+      prometheusSpec:
+        retention: 24h
+        scrapeInterval: 60s
+        evaluationInterval: 60s
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              accessModes:
+                - ReadWriteOnce
+              resources:
+                requests:
+                  storage: 5Gi
+
+    alertmanager:
+      alertmanagerSpec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+
+    grafana:
+      enabled: true
+      fullnameOverride: metrics-grafana
+
+      extraLabels:
+        app: grafana
+        dashboards: grafana
+
+      admin:
+        existingSecret: grafana-admin-credentials  # pragma: allowlist secret
+        userKey: GF_SECURITY_ADMIN_USER
+        passwordKey: GF_SECURITY_ADMIN_PASSWORD  # pragma: allowlist secret
+
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+
+      operator:
+        dashboardsConfigMapRefEnabled: true
+        datasourcesEnabled: true
+        matchLabels:
+          app: grafana
+          dashboards: grafana
+
+      sidecar:
+        dashboards:
+          enabled: false
+        datasources:
+          enabled: false
+          name: Metrics
+          uid: metrics
+          url: http://metrics.monitoring.svc.cluster.local:9090
+
+    kube-state-metrics:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+
+    prometheus-node-exporter:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi

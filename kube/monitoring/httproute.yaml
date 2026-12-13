@@ -17,6 +17,6 @@ spec:
             value: /
 
       backendRefs:
-        - name: vm-grafana
+        - name: metrics-grafana
           port: 80
           weight: 1
